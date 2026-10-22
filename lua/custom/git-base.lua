@@ -78,8 +78,19 @@ function M.detect(cwd)
   end
 
   -- Explicit per-branch override (same concept as gh's merge-base config).
+  -- Like gh, an existing override wins outright instead of entering the
+  -- closest-distance contest below: trunk merges into the branch make trunk
+  -- look closer than a stacked parent, so the override would never win.
   local gh_merge_base = git_output({ 'config', '--get', ('branch.%s.gh-merge-base'):format(current) }, cwd)
   if gh_merge_base and gh_merge_base ~= '' then
+    if git_ref_exists(gh_merge_base, cwd) then
+      cache[cwd] = { head = head_sha, base = gh_merge_base }
+      return gh_merge_base
+    elseif git_ref_exists('origin/' .. gh_merge_base, cwd) then
+      cache[cwd] = { head = head_sha, base = 'origin/' .. gh_merge_base }
+      return 'origin/' .. gh_merge_base
+    end
+    -- Non-existent override: keep the old fallback behavior.
     add_candidate('origin/' .. gh_merge_base)
     add_candidate(gh_merge_base)
   end
@@ -136,6 +147,12 @@ function M.detect(cwd)
 
   cache[cwd] = { head = head_sha, base = best_ref }
   return best_ref
+end
+
+-- Drop cached detections so config changes (e.g. gh-merge-base via
+-- <leader>g<space>) are picked up before HEAD changes.
+function M.clear_cache(cwd)
+  cache[cwd or vim.fn.getcwd()] = nil
 end
 
 return M

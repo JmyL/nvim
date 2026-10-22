@@ -111,6 +111,45 @@ return {
         end,
         desc = '[G]it [C]hanges of branch vs base',
       },
+      {
+        '<leader>g ',
+        function()
+          -- Stacked branches: pick the frame this branch should be compared
+          -- against. Same key gh CLI reads (branch.<name>.gh-merge-base);
+          -- <leader>sc/gc/gC/sp follow it through custom.git-base.
+          local res = vim.system({ 'git', 'branch', '--show-current' }, { text = true }):wait()
+          local current = vim.trim(res.stdout or '')
+          if current == '' then
+            vim.notify('Not on a git branch (detached HEAD?)', vim.log.levels.WARN)
+            return
+          end
+          local key = ('branch.%s.gh-merge-base'):format(current)
+          local cur = vim.trim(vim.system({ 'git', 'config', '--get', key }, { text = true }):wait().stdout or '')
+          vim.ui.input({ prompt = ('gh-merge-base for %s (empty input clears %s)'):format(current, cur ~= '' and cur or 'nothing'), default = cur }, function(input)
+            if not input then
+              return
+            end
+            input = vim.trim(input)
+            if input == '' and cur == '' then
+              return
+            end
+            if input ~= '' then
+              local chk = vim.system({ 'git', 'rev-parse', '--verify', '--quiet', input }, { text = true }):wait()
+              if chk.code ~= 0 then
+                vim.notify(('Not a valid ref: %s'):format(input), vim.log.levels.ERROR)
+                return
+              end
+              vim.system({ 'git', 'config', key, input }):wait()
+              vim.notify(('gh-merge-base for %s set to %s'):format(current, input), vim.log.levels.INFO)
+            else
+              vim.system({ 'git', 'config', '--unset', key }):wait()
+              vim.notify(('gh-merge-base cleared for %s'):format(current), vim.log.levels.INFO)
+            end
+            require('custom.git-base').clear_cache()
+          end)
+        end,
+        desc = '[G]it set merge base (stacked)',
+      },
     },
     silent = true,
     config = function()

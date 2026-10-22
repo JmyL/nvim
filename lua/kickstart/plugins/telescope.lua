@@ -195,6 +195,50 @@ return {
         }
       end, { desc = '[s]earch changed files vs [g]it base' })
 
+      -- <leader>sp: open a file as it exists in the base commit. The list is
+      -- the base tree (git ls-tree), so renamed/rewritten files (e.g. an
+      -- Xlib backend swapped for a FIFO one) are still reachable. Enter opens
+      -- a fugitive blob (:Gedit <base>:<path>) which can be diffed against
+      -- the worktree copy with fugitive's :Gvdiffsplit.
+      vim.keymap.set('n', '<leader>sp', function()
+        local base = require('custom.git-base').detect()
+        if not base then
+          vim.notify('Could not detect a base branch for current HEAD', vim.log.levels.WARN)
+          return
+        end
+
+        local blob_previewer = previewers.new_buffer_previewer {
+          title = ('Blob at %s'):format(base),
+          define_preview = function(self, entry)
+            vim.system({ 'git', 'show', base .. ':' .. entry.value }, { text = true }, function(res)
+              vim.schedule(function()
+                if not (self.state and vim.api.nvim_buf_is_valid(self.state.bufnr)) then
+                  return
+                end
+                vim.bo[self.state.bufnr].filetype = vim.filetype.match { filename = entry.value } or ''
+                vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, vim.split(res.stdout or '', '\n', { trimempty = false }))
+              end)
+            end)
+          end,
+        }
+
+        builtin.find_files {
+          prompt_title = ('Files in %s'):format(base),
+          find_command = { 'git', 'ls-tree', '-r', '--name-only', base },
+          previewer = blob_previewer,
+          attach_mappings = function(_, map)
+            local function open_blob(prompt_bufnr)
+              local selection = require('telescope.actions.state').get_selected_entry()
+              require('telescope.actions').close(prompt_bufnr)
+              vim.cmd(('Gedit %s:%s'):format(vim.fn.fnameescape(base), vim.fn.fnameescape(selection.value)))
+            end
+            map('i', '<CR>', open_blob)
+            map('n', '<CR>', open_blob)
+            return true
+          end,
+        }
+      end, { desc = '[s]earch file [p]aths in git base' })
+
       -- Previewer for <leader>sl: shows the diff matching each entry's git
       -- status. Staged entries diff index-vs-HEAD (`--cached`), unstaged diff
       -- worktree-vs-index, untracked files show their raw content.
