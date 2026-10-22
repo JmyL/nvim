@@ -125,28 +125,80 @@ return {
           end
           local key = ('branch.%s.gh-merge-base'):format(current)
           local cur = vim.trim(vim.system({ 'git', 'config', '--get', key }, { text = true }):wait().stdout or '')
-          vim.ui.input({ prompt = ('gh-merge-base for %s (empty input clears %s)'):format(current, cur ~= '' and cur or 'nothing'), default = cur }, function(input)
-            if not input then
+
+          local function set_base(ref)
+            local chk = vim.system({ 'git', 'rev-parse', '--verify', '--quiet', ref }, { text = true }):wait()
+            if chk.code ~= 0 then
+              vim.notify(('Not a valid ref: %s'):format(ref), vim.log.levels.ERROR)
               return
             end
-            input = vim.trim(input)
-            if input == '' and cur == '' then
-              return
-            end
-            if input ~= '' then
-              local chk = vim.system({ 'git', 'rev-parse', '--verify', '--quiet', input }, { text = true }):wait()
-              if chk.code ~= 0 then
-                vim.notify(('Not a valid ref: %s'):format(input), vim.log.levels.ERROR)
-                return
-              end
-              vim.system({ 'git', 'config', key, input }):wait()
-              vim.notify(('gh-merge-base for %s set to %s'):format(current, input), vim.log.levels.INFO)
-            else
-              vim.system({ 'git', 'config', '--unset', key }):wait()
-              vim.notify(('gh-merge-base cleared for %s'):format(current), vim.log.levels.INFO)
-            end
+            vim.system({ 'git', 'config', key, ref }):wait()
             require('custom.git-base').clear_cache()
-          end)
+            vim.notify(('gh-merge-base for %s set to %s'):format(current, ref), vim.log.levels.INFO)
+          end
+
+          local function clear_base()
+            vim.system({ 'git', 'config', '--unset', key }):wait()
+            require('custom.git-base').clear_cache()
+            vim.notify(('gh-merge-base cleared for %s'):format(current), vim.log.levels.INFO)
+          end
+
+          local refs = vim.system({ 'git', 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes' }, { text = true }):wait()
+          local entries = {}
+          if cur ~= '' then
+            entries[#entries + 1] = { display = ('(clear current gh-merge-base: %s)'):format(cur), clear = true }
+          end
+          entries[#entries + 1] = { display = '(enter a ref manually)', manual = true }
+          for ref in (refs.stdout or ''):gmatch '[^\n]+' do
+            local short = ref:match '^refs/heads/(.+)$' or ref:match '^refs/remotes/(.+)$'
+            -- Remote HEAD symrefs (refs/remotes/origin/HEAD) are not branches.
+            if short and short:sub(-4) ~= 'HEAD' and short ~= current and short ~= ('origin/' .. current) then
+              entries[#entries + 1] = { display = short, value = short }
+            end
+          end
+
+          local pickers = require 'telescope.pickers'
+          local finders = require 'telescope.finders'
+          local conf = require('telescope.config').values
+          local actions_state = require 'telescope.actions.state'
+          local actions = require 'telescope.actions'
+
+          pickers
+            .new({}, {
+              prompt_title = ('gh-merge-base for %s%s'):format(current, cur ~= '' and (' (now: %s)'):format(cur) or ''),
+              finder = finders.new_table {
+                results = entries,
+                entry_maker = function(e)
+                  return { value = e.value or e.display, ordinal = e.display, display = e.display, clear = e.clear, manual = e.manual }
+                end,
+              },
+              sorter = conf.generic_sorter {},
+              attach_mappings = function(prompt_bufnr, map)
+                local function choose()
+                  local selection = actions_state.get_selected_entry()
+                  actions.close(prompt_bufnr)
+                  if not selection then
+                    return
+                  end
+                  if selection.clear then
+                    clear_base()
+                  elseif selection.manual then
+                    vim.ui.input({ prompt = ('gh-merge-base ref for %s (empty input aborts)'):format(current), default = cur }, function(input)
+                      input = vim.trim(input or '')
+                      if input ~= '' then
+                        set_base(input)
+                      end
+                    end)
+                  else
+                    set_base(selection.value)
+                  end
+                end
+                map('i', '<CR>', choose)
+                map('n', '<CR>', choose)
+                return true
+              end,
+            })
+            :find()
         end,
         desc = '[G]it set merge base (stacked)',
       },
