@@ -1,8 +1,9 @@
--- Gather open issue/plan checkboxes and the whole Todos section from the most
--- recent previous daily note into today's daily note. Walks backwards day by
--- day from yesterday; the first daily file that has any open `- [ ]` under
--- `## Issues` / `## Plans`, or any `## Todos` content, is the source.
--- Already-listed ids/texts and `done-plan` notes are skipped.
+-- Gather open issue/plan checkboxes and open Todos items from the most recent
+-- previous daily note into today's daily note. Walks backwards day by day from
+-- yesterday; the first daily file that has any open `- [ ]` under
+-- `## Issues` / `## Plans`, or any open `## Todos` content, is the source.
+-- Checked `- [x]` items with their sub-items, already-listed ids/texts and
+-- `done-plan` notes are skipped.
 local M = {}
 
 local function daily_path(vault, date)
@@ -147,6 +148,34 @@ local function section_end(lines, name)
   return e
 end
 
+-- Todos body filtered down to the lines worth copying: a done `- [x]`
+-- checkbox is dropped together with every deeper-indented line below it (its
+-- sub-items). Nil when nothing open remains.
+local function open_todos(body)
+  if not body then
+    return nil
+  end
+  local out = {}
+  local skip_indent
+  for _, line in ipairs(body) do
+    local ind = #line:match '^(%s*)'
+    if skip_indent and (line:match '^%s*$' or ind > skip_indent) then
+      -- Done item or one of its sub-items: drop.
+    else
+      skip_indent = nil
+      if line:match '^%s*%- %[[xX]%]' then
+        skip_indent = ind
+      else
+        out[#out + 1] = line
+      end
+    end
+  end
+  if #out == 0 then
+    return nil
+  end
+  return out
+end
+
 local function insert_section(lines, name, texts)
   local h = find_heading(lines, name)
   if h then
@@ -167,7 +196,7 @@ local function insert_section(lines, name, texts)
   end
 end
 
--- Copy source Todos body into today's Todos, skipping lines already present
+-- Copy filtered source Todos lines into today's Todos, skipping lines already present
 -- (by trimmed text), lines whose linked note id is already in today, and lines
 -- linked to a `done-plan` note. Creates the section when missing.
 local function append_todos(lines, body, seen_text, existing, vault, counts)
@@ -235,7 +264,7 @@ function M.gather(opts)
     if vim.uv.fs_stat(path) then
       local lines = vim.fn.readfile(path)
       local items = open_items(lines)
-      local todos = section_body(lines, 'Todos')
+      local todos = open_todos(section_body(lines, 'Todos'))
       if #items > 0 or todos then
         source = { date = date, items = items, todos = todos }
         break
