@@ -112,6 +112,51 @@ return {
         desc = '[G]it [C]hanges of branch vs base',
       },
       {
+        '<leader>sv',
+        function()
+          -- Open the current buffer's file at a version picked from the
+          -- commits that touched it (telescope git_bcommits; <CR> -> :Gedit).
+          if vim.bo[0].buftype ~= '' then
+            vim.notify('Current buffer is not a real file', vim.log.levels.WARN)
+            return
+          end
+          local path = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ':p')
+          if path == '' then
+            vim.notify('Current buffer has no file name', vim.log.levels.WARN)
+            return
+          end
+          local top = vim
+            .trim(vim.system({ 'git', '-C', vim.fs.dirname(path), 'rev-parse', '--show-toplevel' }, { text = true }):wait().stdout or '')
+          if top == '' then
+            vim.notify('Current file is not in a git repository', vim.log.levels.WARN)
+            return
+          end
+          local rel = path:gsub('^' .. vim.pesc(top .. '/'), '')
+          if vim.system({ 'git', '-C', top, 'ls-files', '--error-unmatch', rel }, { text = true }):wait().code ~= 0 then
+            vim.notify('File is not tracked by git', vim.log.levels.WARN)
+            return
+          end
+          local actions_state = require 'telescope.actions.state'
+          local actions = require 'telescope.actions'
+          require('telescope.builtin').git_bcommits {
+            cwd = top,
+            current_file = path,
+            attach_mappings = function(prompt_bufnr)
+              local function open_at_version()
+                local selection = actions_state.get_selected_entry()
+                actions.close(prompt_bufnr)
+                if selection and selection.value then
+                  vim.cmd(('Gedit %s:%s'):format(selection.value, rel))
+                end
+              end
+              actions.select_default:replace(open_at_version)
+              return true
+            end,
+          }
+        end,
+        desc = '[s]how file at git [v]ersion',
+      },
+      {
         '<leader>g ',
         function()
           -- Stacked branches: pick the frame this branch should be compared
