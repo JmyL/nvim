@@ -35,6 +35,12 @@ end, { desc = '[J]ump to file:line under cursor' })
 vim.keymap.set('n', '<C-q>', '<cmd>q<CR>', { desc = 'Close window' })
 vim.keymap.set('i', '<C-q>', '<Esc><cmd>q<CR>', { desc = 'Close window' })
 vim.keymap.set('n', '<leader>h', '<cmd>LspClangdSwitchSourceHeader<CR>', { noremap = true, silent = true })
+vim.keymap.set('n', '<leader>mp', function()
+  require('custom.md-preview').preview()
+end, { desc = 'Mermaid [p]review current file in browser' })
+vim.keymap.set('n', '<leader>mS', function()
+  require('custom.md-preview').start()
+end, { desc = 'Mermaid [s]tart preview server (toggleterm)' })
 vim.keymap.set('n', '<leader>x', '<cmd>.lua<CR>', { noremap = true, silent = true })
 vim.keymap.set('v', '<leader>x', "<cmd>'<,'>lua<CR>", { noremap = true, silent = true })
 vim.keymap.set('n', '<leader>X', ':%lua<CR>', { noremap = true, silent = true })
@@ -223,9 +229,9 @@ end
 vim.keymap.set('n', 'yc', '0y$', { desc = 'Yank line without newline' })
 
 vim.keymap.set('n', '<leader>yf', function()
-  local filepath = vim.fn.expand '%:p'
-  copy_plus(filepath, 'File path copied: ' .. filepath)
-end, { noremap = true, silent = true, desc = '[y]ank [f]ile path' })
+  local relative = git_relpath()
+  copy_plus(relative, 'Relative path copied: ' .. relative)
+end, { noremap = true, silent = true, desc = '[y]ank [f]ile path (git-relative)' })
 
 vim.keymap.set('n', '<leader>yn', function()
   local filename = vim.fn.expand '%:t'
@@ -242,10 +248,10 @@ vim.keymap.set('n', '<leader>yd', function()
   copy_plus(filedir, 'Directory path copied: ' .. filedir)
 end, { noremap = true, silent = true, desc = '[y]ank [d]irectory' })
 
-vim.keymap.set('n', '<leader>yg', function()
-  local relative = git_relpath()
-  copy_plus(relative, 'Relative path copied: ' .. relative)
-end, { noremap = true, silent = true, desc = '[y]ank [g]it-relative path' })
+vim.keymap.set('n', '<leader>yF', function()
+  local filepath = vim.fn.expand '%:p'
+  copy_plus(filepath, 'File path copied: ' .. filepath)
+end, { noremap = true, silent = true, desc = '[y]ank absolute [F]ile path' })
 
 vim.keymap.set('n', '<leader>yh', yank_github_file_url, { noremap = true, silent = true, desc = '[y]ank Git[h]ub file link' })
 
