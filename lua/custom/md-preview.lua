@@ -1,6 +1,11 @@
 -- Live mermaid preview: opens the current file's diagram in a browser that
--- polls for changes (see ~/.local/share/mermaid-preview/serve.py).
+-- polls for changes (server: ~/.local/share/mermaid-preview/serve.py, port 8766).
 local M = {}
+
+local SERVER = 'http://127.0.0.1:8766/'
+
+-- in-flight server start; lets concurrent :MermaidPreview calls share one spawn
+local starting = false
 
 local function open(url)
   vim.ui.open(url, function(ok)
@@ -10,8 +15,45 @@ local function open(url)
   end)
 end
 
+-- Resolve to true once the server answers HTTP 200, false after `tries` polls.
+local function wait_ready(cb, tries)
+  vim.system({ 'curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '1', SERVER }, {}, function(r)
+    if r.code == 0 and r.stdout == '200' then
+      vim.schedule(function()
+        cb(true)
+      end)
+    elseif tries > 1 then
+      vim.defer_fn(function()
+        wait_ready(cb, tries - 1)
+      end, 250)
+    else
+      vim.schedule(function()
+        cb(false)
+      end)
+    end
+  end)
+end
+
+-- Spawn the server in a hidden toggleterm tab so it stays manageable (TermSelect)
+-- and survives :wq of the file being previewed; the tab holds the process.
+local function spawn_server()
+  local ok, Terminal = pcall(require, 'toggleterm.terminal')
+  if not ok then
+    vim.notify('mermaid-preview: toggleterm.nvim not available; start serve.py manually', vim.log.levels.ERROR)
+    return
+  end
+  Terminal
+    :new({
+      cmd = 'python3 ~/.local/share/mermaid-preview/serve.py',
+      hidden = true,
+      direction = 'tab',
+      display_name = "mermaid-preview",
+    })
+    :spawn()
+end
+
 --- Preview the current buffer's file in the mermaid live preview.
---- Server must be running (serve.py, port 8766); if not, ask to start it.
+--- Starts the server automatically when it is not running.
 function M.preview()
   local path = vim.api.nvim_buf_get_name(0)
   if path == '' or not vim.uv.fs_stat(path) then
@@ -19,26 +61,51 @@ function M.preview()
     return
   end
   path = vim.fs.normalize(path)
-  local url = 'http://127.0.0.1:8766/?file=' .. vim.uri_encode(path)
-  if vim.fn.executable 'curl' == 1 then
-    vim.system({ 'curl', '-s', '-o', '/dev/null', '--max-time', '1', url }, {}, function(r)
-      if r.code ~= 0 then
-        vim.schedule(function()
-          vim.notify(
-            'mermaid-preview: server not running on 8766\n:start mermaid-preview to start it',
-            vim.log.levels.ERROR
-          )
-        end)
+  local url = SERVER .. '?file=' .. vim.uri_encode(path)
+
+  vim.system({ 'curl', '-s', '-o', '/dev/null', '--max-time', '1', SERVER }, {}, function(r)
+    vim.schedule(function()
+      if r.code == 0 then
+        open(url)
+      elseif starting then
+        wait_ready(function(ok)
+          if ok then
+            open(url)
+          else
+            vim.notify('mermaid-preview: server failed to start', vim.log.levels.ERROR)
+          end
+        end, 20)
+      else
+        starting = true
+        spawn_server()
+        wait_ready(function(ok)
+          starting = false
+          if ok then
+            open(url)
+          else
+            vim.notify('mermaid-preview: server failed to start', vim.log.levels.ERROR)
+          end
+        end, 20)
       end
     end)
-  end
-  open(url)
+  end)
 end
 
---- Start the preview server in a toggleterm tab (visible, keeps stdout).
+--- Start the preview server in a visible toggleterm tab (keeps stdout in view).
 function M.start()
-  vim.cmd [[ToggleTermToggleAll]]
-  vim.cmd [[ToggleTerm SendTextToTerminal=0 1 python3 ~/.local/share/mermaid-preview/serve.py]]
+  local ok, Terminal = pcall(require, 'toggleterm.terminal')
+  if not ok then
+    vim.notify('mermaid-preview: toggleterm.nvim not available', vim.log.levels.ERROR)
+    return
+  end
+  Terminal
+    :new({
+      cmd = 'python3 ~/.local/share/mermaid-preview/serve.py',
+      hidden = false,
+      direction = 'tab',
+      display_name = "mermaid-preview",
+    })
+    :toggle()
 end
 
 return M
