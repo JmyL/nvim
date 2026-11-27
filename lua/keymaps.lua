@@ -90,9 +90,8 @@ local function yank_cite_absolute(start_line, end_line)
   copy_plus(text, 'Copied ' .. text)
 end
 
-local function yank_snippet(start_line, end_line)
+local function yank_snippet(start_line, end_line, lines)
   local header = cite(git_relpath(), start_line, end_line)
-  local lines = vim.api.nvim_buf_get_lines(0, start_line - 1, end_line, false)
   local ft = vim.bo.filetype
   local fence = ft ~= '' and ('```' .. ft) or '```'
   local text = table.concat({
@@ -270,12 +269,14 @@ end, { noremap = true, silent = true, desc = '[y]ank [A]bsolute area (abs path:l
 
 vim.keymap.set('n', '<leader>yc', function()
   local line = vim.fn.line '.'
-  yank_snippet(line, line)
+  yank_snippet(line, line, vim.api.nvim_buf_get_lines(0, line - 1, line, false))
 end, { noremap = true, silent = true, desc = '[y]ank [c]opy (snippet)' })
 
 vim.keymap.set('v', '<leader>yc', function()
-  yank_snippet(visual_line_range())
-end, { noremap = true, silent = true, desc = '[y]ank [c]opy (snippet)' })
+  local start_line, end_line = visual_line_range()
+  local lines = vim.fn.getregion(vim.fn.getpos 'v', vim.fn.getpos '.', { type = vim.fn.mode() })
+  yank_snippet(start_line, end_line, lines)
+end, { noremap = true, silent = true, desc = '[y]ank [c]opy (snippet of selection)' })
 
 vim.api.nvim_create_autocmd('FileType', {
   group = vim.api.nvim_create_augroup('yank-commit-id', { clear = true }),
