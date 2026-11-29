@@ -1,8 +1,8 @@
 -- Live mermaid preview: opens the current file's diagram in a browser that
--- polls for changes (server: ~/.local/share/mermaid-preview/serve.py, port 8766).
+-- polls for changes (server: ~/.local/share/mermaid-preview/serve.py, port 9766).
 local M = {}
 
-local SERVER = 'http://127.0.0.1:8766/'
+local SERVER = 'http://127.0.0.1:9766/'
 
 -- in-flight server start; lets concurrent :MermaidPreview calls share one spawn
 local starting = false
