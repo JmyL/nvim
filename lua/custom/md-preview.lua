@@ -37,12 +37,12 @@ end
 -- Spawn the server in a hidden toggleterm tab so it stays manageable (TermSelect)
 -- and survives :wq of the file being previewed; the tab holds the process.
 local function spawn_server()
-  local ok, Terminal = pcall(require, 'toggleterm.terminal')
+  local ok, terminal = pcall(require, 'toggleterm.terminal')
   if not ok then
     vim.notify('mermaid-preview: toggleterm.nvim not available; start serve.py manually', vim.log.levels.ERROR)
     return
   end
-  Terminal
+  terminal.Terminal
     :new({
       cmd = 'python3 ~/.local/share/mermaid-preview/serve.py',
       hidden = true,
@@ -93,12 +93,12 @@ end
 
 --- Start the preview server in a visible toggleterm tab (keeps stdout in view).
 function M.start()
-  local ok, Terminal = pcall(require, 'toggleterm.terminal')
+  local ok, terminal = pcall(require, 'toggleterm.terminal')
   if not ok then
     vim.notify('mermaid-preview: toggleterm.nvim not available', vim.log.levels.ERROR)
     return
   end
-  Terminal
+  terminal.Terminal
     :new({
       cmd = 'python3 ~/.local/share/mermaid-preview/serve.py',
       hidden = false,
