@@ -27,6 +27,30 @@ local function git_ref_exists(ref, cwd)
   return git_output({ 'rev-parse', '--verify', ref }, cwd) ~= nil
 end
 
+-- Ask gh for the base branch of the PR for the checked-out branch, if any.
+-- Falls through (nil) when gh is absent, unauthenticated, slow (>2s), or
+-- there is no open PR: detection then uses the existing heuristics.
+local function detect_pr_base(cwd)
+  if vim.fn.executable 'gh' == 0 then
+    return nil
+  end
+  local res = vim
+    .system({ 'gh', 'pr', 'view', '--json', 'baseRefName', '--jq', '.baseRefName' }, {
+      text = true,
+      cwd = cwd,
+      timeout = 2000,
+    })
+    :wait()
+  if res.code ~= 0 then
+    return nil
+  end
+  local base = vim.trim(res.stdout or '')
+  if base == '' then
+    return nil
+  end
+  return base
+end
+
 local function detect_created_from_branch(current, cwd)
   local reflog = git_output({ 'reflog', 'show', '--pretty=%gs', '--max-count=200', current }, cwd)
   if not reflog or reflog == '' then
@@ -93,6 +117,24 @@ function M.detect(cwd)
     -- Non-existent override: keep the old fallback behavior.
     add_candidate('origin/' .. gh_merge_base)
     add_candidate(gh_merge_base)
+  end
+
+  -- A GitHub PR's base branch is authoritative when the branch has an open
+  -- PR: gh knows the real target even where the heuristics below guess
+  -- wrong (stacked PRs, trunk merges). The remote ref is preferred so the
+  -- comparison matches what GitHub shows; unresolvable PR bases enter the
+  -- candidate contest instead of short-circuiting it.
+  local pr_base = detect_pr_base(cwd)
+  if pr_base and pr_base ~= current then
+    add_candidate('origin/' .. pr_base)
+    add_candidate(pr_base)
+    if git_ref_exists('origin/' .. pr_base, cwd) then
+      cache[cwd] = { head = head_sha, base = 'origin/' .. pr_base }
+      return 'origin/' .. pr_base
+    elseif git_ref_exists(pr_base, cwd) then
+      cache[cwd] = { head = head_sha, base = pr_base }
+      return pr_base
+    end
   end
 
   -- Try the branch origin if reflog captured it (e.g. "Created from development").
