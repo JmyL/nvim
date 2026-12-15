@@ -145,11 +145,14 @@ return {
       -- Buffer previewer showing `git diff <base>...HEAD -- <file>` instead of
       -- the file contents. Used by <leader>sc so the preview matches the
       -- changed-file list (same `base...HEAD` range as custom.git-base).
-      local function diff_previewer(base)
+      -- cwd: git commands emit root-relative paths, so both the file list and
+      -- the diff pathspec must run from the repo root even when Neovim was
+      -- started inside a subdirectory.
+      local function diff_previewer(base, cwd)
         return previewers.new_buffer_previewer {
           title = ('Diff vs %s'):format(base),
           define_preview = function(self, entry)
-            vim.system({ 'git', 'diff', '--no-ext-diff', '--no-color', base .. '...HEAD', '--', entry.value }, { text = true }, function(res)
+            vim.system({ 'git', 'diff', '--no-ext-diff', '--no-color', base .. '...HEAD', '--', entry.value }, { text = true, cwd = cwd }, function(res)
               vim.schedule(function()
                 if not (self.state and vim.api.nvim_buf_is_valid(self.state.bufnr)) then
                   return
@@ -188,10 +191,17 @@ return {
           return
         end
 
+        local git_root = vim.fs.root(vim.fn.getcwd(), '.git')
+        if not git_root then
+          vim.notify('Not inside a git repository', vim.log.levels.WARN)
+          return
+        end
+
         builtin.find_files {
+          cwd = git_root,
           prompt_title = ('Changed files vs %s'):format(base_branch),
           find_command = { 'git', 'diff', '--name-only', '--diff-filter=ACMRTUXB', base_branch .. '...HEAD' },
-          previewer = diff_previewer(base_branch),
+          previewer = diff_previewer(base_branch, git_root),
         }
       end, { desc = '[s]earch changed files vs [g]it base' })
 
