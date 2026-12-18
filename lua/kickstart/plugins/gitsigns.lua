@@ -63,11 +63,12 @@ return {
         -- Base-diff mode: gutter signs, ]c/[c, hunk preview and diffthis
         -- then show/compare against the branch base (same detection as
         -- <leader>sc) instead of the index. diffthis() follows the base;
-        -- gD stays pinned to the last commit.
+        -- gD stays pinned to the last commit. Global: applies to every
+        -- buffer (and new ones), so <leader>sc file-hopping keeps base mode.
         map('n', '<leader>gc', function()
-          if vim.b.gitsigns_base then
-            gitsigns.reset_base()
-            vim.b.gitsigns_base = nil
+          if vim.g.gitsigns_base then
+            gitsigns.reset_base(true)
+            vim.g.gitsigns_base = nil
             vim.notify('gitsigns: base mode off (diff vs index)', vim.log.levels.INFO)
           else
             local base = require('custom.git-base').detect()
@@ -75,9 +76,9 @@ return {
               vim.notify('Could not detect a base branch for current HEAD', vim.log.levels.WARN)
               return
             end
-            gitsigns.change_base(base, false)
-            vim.b.gitsigns_base = base
-            vim.notify(('gitsigns: base mode on (diff vs %s)'):format(base), vim.log.levels.INFO)
+            gitsigns.change_base(base, true)
+            vim.g.gitsigns_base = base
+            vim.notify(('gitsigns: base mode on (diff vs %s, all buffers)'):format(base), vim.log.levels.INFO)
           end
         end, { desc = 'Toggle [G]it [c]ompare with base' })
         -- Toggles
