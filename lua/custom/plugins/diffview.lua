@@ -6,7 +6,7 @@ return {
   cmd = { 'DiffviewOpen', 'DiffviewClose', 'DiffviewToggleFiles', 'DiffviewFocusFiles', 'DiffviewRefresh', 'DiffviewFileHistory' },
   keys = {
     {
-      '<leader>gV',
+      '<leader>gv',
       function()
         -- Same base detection as <leader>sc, <leader>gc and <leader>gC.
         local base = require('custom.git-base').detect()
@@ -16,7 +16,7 @@ return {
         end
         vim.cmd(('DiffviewOpen %s...HEAD'):format(base))
       end,
-      desc = '[G]it diff [V]iew vs base (diffview)',
+      desc = '[G]it diff [v]iew vs base (diffview)',
     },
   },
   opts = {

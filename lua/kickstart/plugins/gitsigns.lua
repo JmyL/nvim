@@ -82,7 +82,7 @@ return {
         end, { desc = 'Toggle [G]it [c]ompare with base' })
         -- Toggles
         map('n', '<leader>gB', gitsigns.toggle_current_line_blame, { desc = 'Toggle [G]it show [B]lame line' })
-        map('n', '<leader>gv', gitsigns.preview_hunk_inline, { desc = 'Toggle [G]it show [D]eleted' })
+        map('n', '<leader>gV', gitsigns.preview_hunk_inline, { desc = 'Toggle [G]it [V]iew deleted inline' })
       end,
     },
   },
